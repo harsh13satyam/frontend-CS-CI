@@ -1,81 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Github, GitBranch, Activity, Clock, CheckCircle, XCircle, AlertTriangle, Sparkles, Zap } from 'lucide-react';
+import { Github, GitBranch, Activity, Clock, CheckCircle, XCircle, AlertTriangle, Sparkles, Zap, Shield } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
+import axios from 'axios';
 
-const mockFixes = [
-  {
-    file: 'src/App.js',
-    type: 'LINTING',
-    line: 42,
-    commit: '[AI-AGENT] Fix unused variable warning',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'src/components/Header.js',
-    type: 'SYNTAX',
-    line: 18,
-    commit: '[AI-AGENT] Fix missing semicolon',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'src/api/client.js',
-    type: 'LOGIC',
-    line: 35,
-    commit: '[AI-AGENT] Correct API endpoint timeout',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'src/utils/helpers.js',
-    type: 'LINTING',
-    line: 67,
-    commit: '[AI-AGENT] Remove console.log statement',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'src/types/interfaces.ts',
-    type: 'TYPE_ERROR',
-    line: 23,
-    commit: '[AI-AGENT] Fix interface property type mismatch',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'src/services/api.js',
-    type: 'IMPORT',
-    line: 5,
-    commit: '[AI-AGENT] Fix missing import statement',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'src/config/constants.py',
-    type: 'INDENTATION',
-    line: 14,
-    commit: '[AI-AGENT] Fix indentation inconsistency',
-    status: 'SUCCESS'
-  },
-  {
-    file: 'Dockerfile',
-    type: 'SYNTAX',
-    line: 8,
-    commit: '[AI-AGENT] Fix CMD instruction format',
-    status: 'FAILED'
-  },
-  {
-    file: 'src/index.js',
-    type: 'LINTING',
-    line: 12,
-    commit: '[AI-AGENT] Fix import order',
-    status: 'SUCCESS'
-  }
-];
-
-const mockTimeline = [
-  { iteration: '1/5', status: 'PASSED', timestamp: '10:32:15 AM', time: '45s' },
-  { iteration: '2/5', status: 'PASSED', timestamp: '10:33:02 AM', time: '47s' },
-  { iteration: '3/5', status: 'FAILED', timestamp: '10:33:51 AM', time: '49s' },
-  { iteration: '4/5', status: 'PASSED', timestamp: '10:34:42 AM', time: '51s' },
-  { iteration: '5/5', status: 'PASSED', timestamp: '10:35:35 AM', time: '53s' }
-];
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
 
 const themes = {
   idle: {
@@ -104,7 +34,7 @@ const themes = {
   }
 };
 
-const BubbleEffect = ({ isActive, themeColor }) => {
+const BubbleEffect = ({ isActive, themeColor, speed = 1 }) => {
   const [bubbles, setBubbles] = useState([]);
 
   useEffect(() => {
@@ -118,14 +48,14 @@ const BubbleEffect = ({ isActive, themeColor }) => {
         id: Math.random(),
         left: Math.random() * 100,
         size: 20 + Math.random() * 40,
-        delay: Math.random() * 2,
-        duration: 3 + Math.random() * 2
+        delay: Math.random() * 2 / speed,
+        duration: (3 + Math.random() * 2) / speed
       };
       setBubbles(prev => [...prev.slice(-15), newBubble]);
-    }, 300);
+    }, 300 / speed);
 
     return () => clearInterval(interval);
-  }, [isActive]);
+  }, [isActive, speed]);
 
   if (!isActive) return null;
 
@@ -170,34 +100,57 @@ export const Dashboard = () => {
   const [analyzing, setAnalyzing] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [uiState, setUiState] = useState('idle');
+  const [apiData, setApiData] = useState(null);
+  const [bubbleSpeed, setBubbleSpeed] = useState(1);
+  const [error, setError] = useState(null);
 
   const currentTheme = themes[uiState];
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
+    setError(null);
     setAnalyzing(true);
     setUiState('analyzing');
+    setBubbleSpeed(1);
     
-    setTimeout(() => {
-      // Simulate error detection
-      setUiState('error');
-    }, 2000);
+    try {
+      // Simulate error detection phase
+      setTimeout(() => {
+        setUiState('error');
+        setBubbleSpeed(2);
+      }, 2000);
 
-    setTimeout(() => {
+      // Call backend API
+      const response = await axios.post(`${API}/analyze-repository`, {
+        repo_url: repoUrl,
+        team_name: teamName,
+        leader_name: leaderName
+      });
+
       // Transition to success
       setUiState('success');
+      setBubbleSpeed(1.5);
+      setApiData(response.data);
+      
+      setTimeout(() => {
+        setAnalyzing(false);
+        setShowResults(true);
+      }, 1000);
+
+    } catch (err) {
+      console.error('Analysis error:', err);
+      setError(err.response?.data?.detail || 'Failed to analyze repository');
+      setUiState('error');
       setAnalyzing(false);
-      setShowResults(true);
-    }, 4000);
+    }
   };
 
-  const totalScore = 88;
-  const speedBonus = 10;
-  const efficiencyPenalty = -2;
-  const branchName = teamName && leaderName 
-    ? `${teamName.toUpperCase().replace(/\s+/g, '_')}_${leaderName.toUpperCase().replace(/\s+/g, '_')}_AI_FIX`
-    : 'TEAM_NAME_LEADER_NAME_AI_FIX';
+  const branchName = apiData?.branch_name || 
+    (teamName && leaderName 
+      ? `${teamName.toUpperCase().replace(/\s+/g, '_')}_${leaderName.toUpperCase().replace(/\s+/g, '_')}_AI_FIX`
+      : 'TEAM_NAME_LEADER_NAME_AI_FIX');
 
-  const hasFailed = mockTimeline.some(t => t.status === 'FAILED');
+  const hasFailed = apiData?.timeline?.some(t => t.status === 'FAILED') || false;
+  const cicdStatus = hasFailed ? 'FAILED' : 'PASSED';
 
   return (
     <div className={`min-h-screen ${currentTheme.bg} theme-transition relative overflow-hidden`}>
@@ -239,7 +192,7 @@ export const Dashboard = () => {
             }}
             data-testid="octocat-icon"
           >
-            <BubbleEffect isActive={analyzing} themeColor={currentTheme.primary} />
+            <BubbleEffect isActive={analyzing} themeColor={currentTheme.primary} speed={bubbleSpeed} />
             
             {analyzing && (
               <div className="absolute inset-0 rounded-full overflow-hidden">
@@ -323,6 +276,12 @@ export const Dashboard = () => {
             </div>
           </div>
 
+          {error && (
+            <div className="mb-4 p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm font-mono">
+              {error}
+            </div>
+          )}
+
           <button
             onClick={handleAnalyze}
             disabled={analyzing || !repoUrl || !teamName || !leaderName}
@@ -356,8 +315,67 @@ export const Dashboard = () => {
 
         {/* Results Section */}
         <AnimatePresence>
-          {showResults && (
+          {showResults && apiData && (
             <>
+              {/* Counters Row */}
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
+              >
+                <div className="glass-card rounded-xl p-4">
+                  <div className="flex items-center gap-3">
+                    <AlertTriangle className="w-8 h-8" style={{ color: currentTheme.primary }} />
+                    <div>
+                      <p className="text-xs font-mono uppercase text-gray-500">Total Failures</p>
+                      <p className="text-2xl font-rajdhani font-bold" style={{ color: currentTheme.primary }} data-testid="total-failures">
+                        {apiData.total_failures_detected}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="glass-card rounded-xl p-4">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle className="w-8 h-8" style={{ color: currentTheme.primary }} />
+                    <div>
+                      <p className="text-xs font-mono uppercase text-gray-500">Fixes Applied</p>
+                      <p className="text-2xl font-rajdhani font-bold" style={{ color: currentTheme.primary }} data-testid="total-fixes">
+                        {apiData.total_fixes_applied}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="glass-card rounded-xl p-4">
+                  <div className="flex items-center gap-3">
+                    <Clock className="w-8 h-8" style={{ color: currentTheme.primary }} />
+                    <div>
+                      <p className="text-xs font-mono uppercase text-gray-500">Total Time</p>
+                      <p className="text-2xl font-rajdhani font-bold" style={{ color: currentTheme.primary }} data-testid="total-time">
+                        {apiData.total_time_formatted}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="glass-card rounded-xl p-4">
+                  <div className="flex items-center gap-3">
+                    <Shield className="w-8 h-8" style={{ color: cicdStatus === 'PASSED' ? currentTheme.primary : '#FF4444' }} />
+                    <div>
+                      <p className="text-xs font-mono uppercase text-gray-500">CI/CD Status</p>
+                      <p 
+                        className="text-2xl font-rajdhani font-bold" 
+                        style={{ color: cicdStatus === 'PASSED' ? currentTheme.primary : '#FF4444' }}
+                        data-testid="cicd-status-large"
+                      >
+                        {cicdStatus}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+
               {/* Run Summary & Score */}
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
@@ -377,16 +395,16 @@ export const Dashboard = () => {
                   <div className="space-y-3">
                     <div>
                       <p className="text-xs font-mono uppercase text-gray-500 mb-1">Repository</p>
-                      <p className="text-sm font-mono text-gray-300 break-all" data-testid="analyzed-repo">{repoUrl || 'https://github.com/tech-team/autonomous-devops'}</p>
+                      <p className="text-sm font-mono text-gray-300 break-all" data-testid="analyzed-repo">{apiData.repo_url}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <p className="text-xs font-mono uppercase text-gray-500 mb-1">Team</p>
-                        <p className="text-sm font-mono text-gray-300" data-testid="analyzed-team">{teamName || 'Cyberdyne Systems'}</p>
+                        <p className="text-sm font-mono text-gray-300" data-testid="analyzed-team">{apiData.team_name}</p>
                       </div>
                       <div>
                         <p className="text-xs font-mono uppercase text-gray-500 mb-1">Leader</p>
-                        <p className="text-sm font-mono text-gray-300" data-testid="analyzed-leader">{leaderName || 'Sarah Connor'}</p>
+                        <p className="text-sm font-mono text-gray-300" data-testid="analyzed-leader">{apiData.leader_name}</p>
                       </div>
                     </div>
                     <div>
@@ -417,7 +435,7 @@ export const Dashboard = () => {
                       style={{ color: currentTheme.primary }}
                       data-testid="total-score"
                     >
-                      {totalScore}
+                      {apiData.final_score}
                     </div>
                     <div className="text-gray-400 text-sm font-mono">out of 100+</div>
                   </div>
@@ -425,40 +443,28 @@ export const Dashboard = () => {
                     <div>
                       <div className="flex justify-between text-sm font-mono mb-2">
                         <span className="text-gray-400">Base Score</span>
-                        <span className="text-white">80</span>
+                        <span className="text-white">{apiData.base_score}</span>
                       </div>
-                      <Progress value={80} className="h-2" style={{ backgroundColor: currentTheme.primary + '30' }} />
+                      <Progress 
+                        value={apiData.base_score} 
+                        className="h-2" 
+                        style={{ 
+                          backgroundColor: 'rgba(255, 255, 255, 0.1)'
+                        }} 
+                      />
                     </div>
                     <div className="flex justify-between text-sm font-mono">
-                      <span className="text-green-400">Speed Bonus (&lt;5 min)</span>
-                      <span className="text-green-400">+{speedBonus}</span>
+                      <span className="text-green-400">Speed Bonus {apiData.total_time_seconds < 300 ? '(<5 min)' : ''}</span>
+                      <span className="text-green-400">+{apiData.speed_bonus}</span>
                     </div>
                     <div className="flex justify-between text-sm font-mono">
-                      <span className="text-red-400">Efficiency Penalty</span>
-                      <span className="text-red-400">{efficiencyPenalty}</span>
+                      <span className="text-red-400">Efficiency Penalty ({apiData.total_commits} commits)</span>
+                      <span className="text-red-400">{apiData.efficiency_penalty}</span>
                     </div>
                   </div>
                   <div className="mt-6 pt-6 border-t border-white/10">
-                    <div className="flex items-center justify-between flex-wrap gap-4">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono uppercase text-gray-500">CI/CD Status</span>
-                        <span 
-                          className="px-3 py-1 rounded-full text-xs font-mono uppercase tracking-wider"
-                          style={{
-                            background: hasFailed ? '#ef444415' : currentTheme.primary + '15',
-                            color: hasFailed ? '#ef4444' : currentTheme.primary,
-                            border: `1px solid ${hasFailed ? '#ef444440' : currentTheme.primary + '40'}`,
-                            boxShadow: hasFailed ? '0 0 10px rgba(239, 68, 68, 0.2)' : `0 0 10px ${currentTheme.glow}`
-                          }}
-                          data-testid="cicd-status"
-                        >
-                          {hasFailed ? 'FAILED' : 'PASSED'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-gray-400">
-                        <Clock className="w-4 h-4" />
-                        <span className="text-sm font-mono" data-testid="total-time">4m 05s</span>
-                      </div>
+                    <div className="text-xs font-mono text-gray-400">
+                      Formula: Base ({apiData.base_score}) + Speed ({apiData.speed_bonus > 0 ? '+' : ''}{apiData.speed_bonus}) + Efficiency ({apiData.efficiency_penalty}) = {apiData.final_score}
                     </div>
                   </div>
                 </div>
@@ -490,13 +496,16 @@ export const Dashboard = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {mockFixes.map((fix, index) => (
+                      {apiData.fixes.map((fix, index) => (
                         <motion.tr
                           key={index}
                           initial={{ opacity: 0, x: -20 }}
                           animate={{ opacity: 1, x: 0 }}
                           transition={{ delay: 0.05 * index }}
                           className="border-b border-white/5 hover:bg-white/5 transition-colors"
+                          style={{
+                            backgroundColor: fix.status === 'SUCCESS' ? 'rgba(0, 255, 136, 0.03)' : 'rgba(255, 68, 68, 0.03)'
+                          }}
                         >
                           <td className="py-4 text-sm font-mono text-gray-300 px-2">{fix.file}</td>
                           <td className="py-4 px-2">
@@ -548,7 +557,7 @@ export const Dashboard = () => {
                   CI/CD Status Timeline
                 </h2>
                 <div className="space-y-4" data-testid="cicd-timeline">
-                  {mockTimeline.map((item, index) => (
+                  {apiData.timeline.map((item, index) => (
                     <motion.div
                       key={index}
                       initial={{ opacity: 0, x: -20 }}
